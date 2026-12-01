@@ -119,10 +119,12 @@ class Harbor implements Serializable {
     }
 
     /**
-     * Groovy source defining pickVersions(artifacts, semverOnly): the tag
-     * names of a Harbor artifact listing, newest version first. With
-     * semverOnly, only plain `X.Y.Z` tags. Versions compare numerically
-     * field by field (0.10.0 above 0.9.0), not as strings.
+     * Groovy source defining pickVersions(artifacts, semverOnly, candidates):
+     * the tag names of a Harbor artifact listing, newest version first. With
+     * semverOnly, only plain `X.Y.Z` tags, plus `X.Y.Z-rc.N` release
+     * candidates when candidates is set. Versions compare numerically field
+     * by field (0.10.0 above 0.9.0), not as strings, and a version with a
+     * suffix (`1.2.0-rc.3`) sits below the same version without one.
      *
      * Also markCurrent(versions, current): the versions as a value -> label
      * map with `current` labelled "(actual)" and preselected, inserted in
@@ -135,12 +137,14 @@ class Harbor implements Serializable {
      * only uses calls the script-security generic whitelist allows.
      */
     static final String VERSION_PICKER = '''
-def pickVersions(artifacts, boolean semverOnly) {
+def pickVersions(artifacts, boolean semverOnly, boolean candidates = false) {
     def versions = []
     artifacts.each { artifact ->
         artifact.tags?.each { tag ->
             String name = tag.name == null ? '' : tag.name.toString()
-            if (name && (!semverOnly || name ==~ /^\\d+\\.\\d+\\.\\d+$/)) {
+            boolean wanted = !semverOnly || name ==~ /^\\d+\\.\\d+\\.\\d+$/ ||
+                (candidates && name ==~ /^\\d+\\.\\d+\\.\\d+-rc\\.\\d+$/)
+            if (name && wanted) {
                 versions << name
             }
         }
@@ -149,6 +153,27 @@ def pickVersions(artifacts, boolean semverOnly) {
 }
 
 def compareVersions(String a, String b) {
+    int dashA = a.indexOf('-')
+    int dashB = b.indexOf('-')
+    String coreA = dashA < 0 ? a : a.substring(0, dashA)
+    String coreB = dashB < 0 ? b : b.substring(0, dashB)
+    if (!(coreA ==~ /^\\d+(\\.\\d+)*$/) || !(coreB ==~ /^\\d+(\\.\\d+)*$/)) {
+        return compareFields(a, b)
+    }
+    int c = compareFields(coreA, coreB)
+    if (c != 0 || dashA == dashB && dashA < 0) {
+        return c
+    }
+    if (dashA < 0) {
+        return 1
+    }
+    if (dashB < 0) {
+        return -1
+    }
+    return compareFields(a.substring(dashA + 1), b.substring(dashB + 1))
+}
+
+def compareFields(String a, String b) {
     def x = a.tokenize('.')
     def y = b.tokenize('.')
     int n = x.size() < y.size() ? x.size() : y.size()
@@ -196,17 +221,29 @@ def markCurrent(List versions, String current) {
      * With currentSource (Gitops.currentValueSource()), the version it
      * reads is labelled as the current one and the newest version is
      * preselected; when it cannot be read the list comes unmarked.
+     *
+     * With rcTenants and tenantParam, the `X.Y.Z-rc.N` release candidates
+     * are listed too when the tenant parameter holds one of rcTenants.
      */
     @NonCPS
     static String versionChoicesScript(String registry, String project, String repo,
                                        String credentialsId, boolean semverOnly,
-                                       String currentSource = null) {
+                                       String currentSource = null,
+                                       List rcTenants = null, String tenantParam = null) {
         // The values are pasted into the script source: refuse anything that
         // could close the string literal.
-        [registry, project, repo, credentialsId].each { value ->
+        ([registry, project, repo, credentialsId] + (rcTenants ?: [])).each { value ->
             if (!(value ==~ /[A-Za-z0-9._\/-]+/)) {
                 throw new IllegalArgumentException("unsafe Harbor parameter value: '${value}'")
             }
+        }
+        String candidates = 'false'
+        if (rcTenants) {
+            if (!(tenantParam ==~ /[A-Za-z_][A-Za-z0-9_]*/)) {
+                throw new IllegalArgumentException("unsafe parameter name: '${tenantParam}'")
+            }
+            String tenants = '[' + rcTenants.collect { "'${it}'" }.join(', ') + ']'
+            candidates = "${tenants}.contains(\"\${${tenantParam}}\".toString())"
         }
         String url = "https://${registry}/api/v2.0/projects/${project}/repositories/" +
             "${repo.replace('/', '%252F')}/artifacts?page_size=100&with_tag=true&sort=-push_time"
@@ -241,7 +278,8 @@ try {
         return ["Error: Harbor HTTP ${connection.responseCode}: ${connection.responseMessage}"]
     }
 
-    def versions = pickVersions(new JsonSlurper().parseText(connection.inputStream.text), ''' + semverOnly + ''')
+    def versions = pickVersions(new JsonSlurper().parseText(connection.inputStream.text), ''' + semverOnly +
+        ', ' + candidates + ''')
     if (!versions) {
         return ["Error: no ''' + (semverOnly ? 'X.Y.Z ' : '') + '''tags in ''' + "${project}/${repo}" + '''"]
     }

@@ -6,6 +6,19 @@ documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.0.11]
+
+### Added
+- `harborVersionParam()` takes `rcTenants`: the tenants listed are also
+  offered the `X.Y.Z-rc.N` release candidates, every other tenant only
+  releases. The tenant parameter comes from `tenantParam` or `current`.
+
+### Fixed
+- `harborVersionParam()` ordered a version with a suffix above the same
+  version without one (`1.2.0-rc.0` above `1.2.0`). A suffixed version now
+  sits below its release, and candidates are numbered numerically
+  (`rc.10` above `rc.9`).
+
 ## [0.0.10]
 
 ### Added

@@ -20,6 +20,10 @@ import org.pipeline.Helpers
  * version stays preselected, so an untouched form upgrades. If that file
  * cannot be read, the list comes unmarked.
  *
+ * With `rcTenants`, the parameter reacts to the tenant parameter too: the
+ * tenants listed also get the `X.Y.Z-rc.N` release candidates, each below
+ * its release; every other tenant sees releases only.
+ *
  * @param args.name          String parameter name
  * @param args.repo          String repository inside the project
  * @param args.project       String Harbor project (default: env.HARBOR_PROJECT)
@@ -39,6 +43,12 @@ import org.pipeline.Helpers
  *                           YAML file), and optionally ref (default: "main")
  *                           and credentialsId (default: the library's GitHub
  *                           credentials)
+ * @param args.rcTenants     List, optional, tenants that are also offered the
+ *                           `X.Y.Z-rc.N` release candidates; every other
+ *                           tenant sees releases only. Needs semverOnly and a
+ *                           tenant parameter
+ * @param args.tenantParam   String tenant parameter name for rcTenants
+ *                           (default: current.tenantParam)
  * @return Map parameter definition
  *
  * @example
@@ -75,17 +85,28 @@ def call(Map args) {
         ])
     }
 
+    List rcTenants = args.rcTenants ?: []
+    String tenantParam = args.tenantParam ?: current?.tenantParam
+    if (rcTenants && !semverOnly) {
+        error 'harborVersionParam: rcTenants needs semverOnly'
+    }
+    if (rcTenants && !tenantParam) {
+        error 'harborVersionParam: rcTenants needs tenantParam or current'
+    }
+
     def script = Harbor.versionChoicesScript(
         args.registry ?: Helpers.getHarborRegistry(env),
         project,
         args.repo,
         args.credentialsId ?: Helpers.getHarborCredentialsId(env),
         semverOnly,
-        currentSource
+        currentSource,
+        rcTenants,
+        tenantParam
     )
 
     def definition = [
-        $class: current ? 'CascadeChoiceParameter' : 'ChoiceParameter',
+        $class: current || rcTenants ? 'CascadeChoiceParameter' : 'ChoiceParameter',
         name: args.name,
         description: args.description ?: '',
         // Active Choices keys the parameter's form element on it: stable
@@ -106,6 +127,8 @@ def call(Map args) {
     ]
     if (current) {
         definition.referencedParameters = "${current.environmentParam},${current.tenantParam}".toString()
+    } else if (rcTenants) {
+        definition.referencedParameters = tenantParam
     }
     return definition
 }

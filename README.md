@@ -586,7 +586,8 @@ harborPruneTags(project: 'aps', repos: ['aps-app', 'aps-web'], keep: 3)
 Build parameter offering the version tags of a repository, newest first,
 for the build form of jobs that deploy a chosen version. An Active Choices
 single-select: the list is read when the form opens. Versions compare
-numerically (`0.10.0` above `0.9.0`); only the newest 100 artifacts are
+numerically (`0.10.0` above `0.9.0`), a version with a suffix below the
+same version without one (`1.2.0-rc.3` below `1.2.0`); only the newest 100 artifacts are
 read. Errors (credentials missing, Harbor down) show up as an
 `Error: ...` choice. Read access to the project is enough.
 
@@ -603,6 +604,10 @@ signatures it uses (credentials lookup, `plainText`, `URL.openConnection`).
 - `project`, `registry`, `credentialsId` (String, optional): See above
 - `current` (Map, optional): Where the version the selected tenant runs
   lives, to label it "(actual)" (see below)
+- `rcTenants` (List, optional): Tenants also offered `X.Y.Z-rc.N` release
+  candidates (see below)
+- `tenantParam` (String, optional): Tenant parameter for `rcTenants`,
+  default `current.tenantParam`
 
 **Returns**: `Map` - Parameter definition for `properties([parameters([...])])`
 
@@ -629,6 +634,19 @@ be read the list comes unmarked. Keys of `current`:
 `"main"`) and `credentialsId` (default the library's GitHub credentials).
 The YAML reader only understands block mappings, which is what values
 files holding versions look like.
+
+**Release candidates**: with `rcTenants`, the tenants listed are offered
+the `X.Y.Z-rc.N` tags as well as the releases, each candidate below its
+release; every other tenant sees releases only, so a candidate cannot be
+promoted outside them. It needs `semverOnly` and a tenant parameter,
+`tenantParam` or the one `current` names, which the parameter then reacts
+to.
+
+```groovy
+harborVersionParam(name: 'API_VERSION', project: 'shop', repo: 'api',
+                   current: current + [file: 'versions.yaml', path: '.api.tag'],
+                   rcTenants: ['staging'])
+```
 
 ```groovy
 def repos = [eu: 'acme/gitops-eu', us: 'acme/gitops-us']

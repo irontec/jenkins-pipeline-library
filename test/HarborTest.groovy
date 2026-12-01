@@ -127,9 +127,9 @@ check('prefix without matches', Harbor.prefixedTags(a9, 'pr-9-'), [])
 
 // --- VERSION_PICKER --------------------------------------------------------
 
-def pick = { artifacts, boolean semverOnly ->
+def pick = { artifacts, boolean semverOnly, boolean candidates = false ->
     new GroovyShell(new Binding(artifacts: artifacts))
-        .evaluate(Harbor.VERSION_PICKER + "\nreturn pickVersions(artifacts, ${semverOnly})")
+        .evaluate(Harbor.VERSION_PICKER + "\nreturn pickVersions(artifacts, ${semverOnly}, ${candidates})")
 }
 def checkList = { String name, actual, List expected ->
     if (actual != expected) {
@@ -151,7 +151,19 @@ checkList('semver only, newest first', pick(a11, true), ['0.10.1', '0.10.0', '0.
 
 // 12. without the filter every tag comes back, versions still ordered
 checkList('every tag', pick(a11, false),
-    ['main-a', 'latest', '1.0', '0.10.1-rc1', '0.10.1', '0.10.0', '0.9.0'])
+    ['main-a', 'latest', '1.0', '0.10.1', '0.10.1-rc1', '0.10.0', '0.9.0'])
+
+// 12b. with candidates, `X.Y.Z-rc.N` too, each below its release and
+//      numbered numerically; other suffixes stay out
+def a12 = [
+    art('d1', [['1.15.2', 't1']], 't1'),
+    art('d2', [['1.16.0-rc.9', 't2']], 't2'),
+    art('d3', [['1.16.0-rc.10', 't3'], ['1.16.0-beta', 't3']], 't3'),
+    art('d4', [['1.16.0', 't4'], ['1.16.0-rc1', 't4']], 't4'),
+]
+checkList('candidates below their release', pick(a12, true, true),
+    ['1.16.0', '1.16.0-rc.10', '1.16.0-rc.9', '1.15.2'])
+checkList('candidates left out by default', pick(a12, true), ['1.16.0', '1.15.2'])
 
 // 13. one tag on two digests once; untagged artifacts ignored
 def a13 = [art('d1', [['1.2.3', 't1']], 't1'), art('d2', [['1.2.3', 't2']], 't2'),
@@ -200,6 +212,27 @@ def withCurrent = Harbor.versionChoicesScript('harbor.example.com', 'shop', 'api
 checkList('script with current, without credentials',
     new GroovyShell(new Binding(ENVIRONMENT: 'eu', TENANT: 'alpha')).evaluate(withCurrent),
     ["Error: credentials 'harbor-creds' not found in Jenkins"])
+
+// 14c. with rcTenants, the tenant decides whether candidates are listed
+def withRc = Harbor.versionChoicesScript('harbor.example.com', 'shop', 'api', 'harbor-creds', true,
+    null, ['staging'], 'TENANT')
+checkList('script with rcTenants, without credentials',
+    new GroovyShell(new Binding(TENANT: 'staging')).evaluate(withRc),
+    ["Error: credentials 'harbor-creds' not found in Jenkins"])
+if (!withRc.contains("['staging'].contains(\"\${TENANT}\".toString())")) {
+    println 'FAIL rcTenants reach pickVersions'
+    fails++
+} else {
+    println 'ok   rcTenants reach pickVersions'
+}
+try {
+    Harbor.versionChoicesScript('harbor.example.com', 'shop', 'api', 'harbor-creds', true,
+        null, ['staging'], 'TENANT; evil()')
+    println 'FAIL unsafe tenant parameter refused'
+    fails++
+} catch (IllegalArgumentException e) {
+    println 'ok   unsafe tenant parameter refused'
+}
 
 // 15. a value that would break out of the string literal is refused
 try {
