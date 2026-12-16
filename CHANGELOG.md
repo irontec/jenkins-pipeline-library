@@ -6,6 +6,20 @@ documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+- `resolveStackPosition()`, the stack stage of a pipeline in one step. It
+  sets `STACKED_ABOVE` when the pull request sits on another branch, whose
+  commit tags leave out the pull requests beneath it, and
+  `STACK_SKIP_TESTS` when another open pull request is stacked on this one,
+  posting the check `Tests deferred to #N`. A force label or a GitHub that
+  cannot be asked leaves the suites to run.
+- `isStackedAbove()`, whether the pull request targets a branch other than
+  `main` or `prod`, read from `CHANGE_TARGET` with no call to GitHub.
+- `hasForceTestsLabel()`, whether the pull request carries `ci-force-tests`
+  or any `ci-force-tests-<suite>` label.
+
 ## [0.0.11]
 
 ### Added

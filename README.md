@@ -430,6 +430,79 @@ if (parent) {
 
 ---
 
+#### `resolveStackPosition(Map args)`
+
+Decides where the test suites of a stacked pull request run. A stack merges
+in one action and the base branch receives the top's tree, so the suites run
+on the top only. Sets two env flags for the suites' `when` conditions:
+
+- `STACKED_ABOVE = 'true'` when the pull request sits on another branch
+  (`isStackedAbove()`). Its commit tags leave out the pull requests beneath
+  it, so a pipeline gating suites on commit tags runs them all there and
+  lets its hash cache decide.
+- `STACK_SKIP_TESTS = 'true'` when another open pull request is stacked on
+  this one (`stackedPullRequests()`), and posts the check
+  `Tests deferred to #N` for the current stage. Never set when
+  `hasForceTestsLabel()`, nor when GitHub cannot be asked: the suites run
+  then.
+
+**Parameters**:
+- `bases` (List<String>, optional): Branches a pull request merges into
+  (default: `main`, `prod`)
+
+**Example**:
+```groovy
+stage('stack') {
+    when { expression { env.CHANGE_ID } }
+    steps { resolveStackPosition() }
+}
+
+stage('backend') {
+    when {
+        allOf {
+            expression { env.STACK_SKIP_TESTS != 'true' }
+            anyOf {
+                expression { env.STACKED_ABOVE == 'true' }
+                expression { hasCommitTag('backend:') }
+            }
+        }
+    }
+    // ...
+}
+```
+
+---
+
+#### `isStackedAbove(List<String> bases)`
+
+Whether the pull request sits on another branch of a stack: it targets a
+branch other than the bases. Read from `CHANGE_TARGET` alone, with no call
+to GitHub.
+
+**Parameters**:
+- `bases` (List<String>, optional): Branches a pull request merges into
+  (default: `main`, `prod`)
+
+**Returns**: `Boolean` - `false` on a build that is not a pull request
+
+---
+
+#### `hasForceTestsLabel()`
+
+Whether the pull request carries `ci-force-tests` or any
+`ci-force-tests-<suite>` label.
+
+**Returns**: `Boolean` - `false` on a build that is not a pull request
+
+**Example**:
+```groovy
+when {
+    not { expression { hasForceTestsLabel() } }
+}
+```
+
+---
+
 ### JIRA Integration
 
 #### `jiraUpdateCustomFields(String site, String jiraTicket)`
