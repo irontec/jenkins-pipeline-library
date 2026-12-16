@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 ## [0.0.11]
 
 ### Added
+- `githubCheck`, which reports a stage as a GitHub check run instead of a
+  commit status: `start()` in progress, `passed()`, `failed()` and
+  `cancelled()`. A cancelled stage is neutral (grey), so a build cancelled
+  by a newer one no longer leaves red or missing checks. The details carry
+  the stage's duration, links to the build, one row per command and, on
+  failure, the tail of the output. Needs the `github-checks` plugin and the
+  *Checks: read and write* permission on the GitHub App.
+- `checkedSh()`, which runs one command of a stage and records its result,
+  duration and output for `githubCheck`.
 - `harborVersionParam()` takes `rcTenants`: the tenants listed are also
   offered the `X.Y.Z-rc.N` release candidates, every other tenant only
   releases. The tenant parameter comes from `tenantParam` or `current`.
