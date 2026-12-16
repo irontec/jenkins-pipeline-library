@@ -57,8 +57,8 @@ pipeline {
   Harbor functions
 - **Active Choices Plugin**: For `harborVersionParam()` and
   `gitopsTenantParam()`
-- **GitHub Checks Plugin** (`github-checks`): For `githubCheck` and
-  `checkedSh()`. The GitHub App the multibranch source signs in with needs
+- **GitHub Checks Plugin** (`github-checks`): For the `githubCheck*`
+  steps and `checkedSh()`. The GitHub App the multibranch source signs in with needs
   the *Checks: read and write* permission
 
 ### Environment Variables
@@ -246,7 +246,7 @@ post {
 
 ---
 
-#### `githubCheck.start()`, `.passed()`, `.failed()`, `.cancelled()`
+#### `githubCheckStart()`, `githubCheckPassed()`, `githubCheckFailed()`, `githubCheckCancelled()`
 
 Reports the current stage as a GitHub check run named
 `${GITHUB_CONTEXT_PREFIX}-${STAGE_NAME}`, the name `notifySuccessGithub()`
@@ -255,10 +255,10 @@ a build cancelled by a newer one leaves its unfinished stages grey, not red.
 
 | Call | Check |
 |---|---|
-| `start()` | in progress, linking the build |
-| `passed(String title = 'Passed')` | success |
-| `failed()` | failure, titled after the command that failed, with the tail of the stage's output |
-| `cancelled()` | neutral (grey), with the build's result |
+| `githubCheckStart()` | in progress, linking the build |
+| `githubCheckPassed(String title = 'Passed')` | success |
+| `githubCheckFailed()` | failure, titled after the command that failed, with the tail of the stage's output |
+| `githubCheckCancelled()` | neutral (grey), with the build's result |
 
 The details carry how long the stage took, links to the build and its
 console, and one row per command run through `checkedSh()` with its result
@@ -266,8 +266,8 @@ and duration.
 
 `disableConcurrentBuilds(abortPrevious: true)` ends the build it cancels as
 `NOT_BUILT`, which runs `post { notBuilt }`; a timeout or a manual abort
-ends it as `ABORTED`. Wire `cancelled()` to both. The `github-checks`
-plugin sends `CANCELED` to GitHub as a failure, so `cancelled()` publishes
+ends it as `ABORTED`. Wire `githubCheckCancelled()` to both. The `github-checks`
+plugin sends `CANCELED` to GitHub as a failure, so `githubCheckCancelled()` publishes
 `NEUTRAL`.
 
 Without the *Checks: read and write* permission on the GitHub App, every
@@ -278,15 +278,15 @@ green and no check appears.
 ```groovy
 stage('tests') {
     steps {
-        githubCheck.start()
+        githubCheckStart()
         checkedSh 'make lint'
         checkedSh 'make test'
     }
     post {
-        success  { githubCheck.passed() }
-        failure  { githubCheck.failed() }
-        aborted  { githubCheck.cancelled() }
-        notBuilt { githubCheck.cancelled() }
+        success  { githubCheckPassed() }
+        failure  { githubCheckFailed() }
+        aborted  { githubCheckCancelled() }
+        notBuilt { githubCheckCancelled() }
     }
 }
 ```
@@ -296,10 +296,10 @@ stage('tests') {
 #### `checkedSh(String command)`
 
 Runs one command of a stage under bash with `pipefail`, records its exit
-status and duration for `githubCheck`, and fails the stage when it exits
+status and duration for the stage's check, and fails the stage when it exits
 non-zero. Its output is copied to `$WORKSPACE_TMP/github-checks/`, outside
 the workspace, so a gate checking for a clean tree never sees it;
-`githubCheck.failed()` sends the last 120 lines of that copy to GitHub.
+`githubCheckFailed()` sends the last 120 lines of that copy to GitHub.
 
 Needs `bash` in the agent. Never run a command under `withCredentials`
 through it: Jenkins masks secrets in the console, not in the copy.

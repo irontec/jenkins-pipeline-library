@@ -3,7 +3,7 @@
 import org.pipeline.Checks
 
 /**
- * Runs one command of a stage and records it for githubCheck
+ * Runs one command of a stage and records it for its GitHub check run
  *
  * The command runs under bash with pipefail; its exit status and duration go
  * to the check's summary, and its output is copied to WORKSPACE_TMP, outside
@@ -11,14 +11,14 @@ import org.pipeline.Checks
  * check of a stage that fails carries the tail of that copy.
  *
  * Never run a command under withCredentials through checkedSh: Jenkins masks
- * secrets in the console, not in the copy, which githubCheck.failed() sends
+ * secrets in the console, not in the copy, which githubCheckFailed() sends
  * to GitHub.
  *
  * @param command the shell command, as it would be given to sh
  *
  * @example
  * steps {
- *     githubCheck.start()
+ *     githubCheckStart()
  *     checkedSh 'ci/scripts/build.sh'
  *     checkedSh 'ci/scripts/test.sh'
  * }

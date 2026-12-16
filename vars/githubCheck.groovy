@@ -4,7 +4,10 @@ import groovy.transform.Field
 import org.pipeline.Checks
 
 /**
- * Reports the current stage as a GitHub check run (github-checks plugin)
+ * State and publication behind githubCheckStart(), githubCheckPassed(),
+ * githubCheckFailed() and githubCheckCancelled(), which report the current
+ * stage as a GitHub check run (github-checks plugin). Call those: a
+ * declarative pipeline refuses githubCheck.start() outside a script block.
  *
  * Unlike a commit status, a check run has a grey state, so a build cancelled
  * by a newer one (disableConcurrentBuilds(abortPrevious: true), which ends it
@@ -22,15 +25,15 @@ import org.pipeline.Checks
  * @example
  * stage('tests') {
  *     steps {
- *         githubCheck.start()
+ *         githubCheckStart()
  *         checkedSh 'make lint'
  *         checkedSh 'make test'
  *     }
  *     post {
- *         success  { githubCheck.passed() }
- *         failure  { githubCheck.failed() }
- *         aborted  { githubCheck.cancelled() }
- *         notBuilt { githubCheck.cancelled() }
+ *         success  { githubCheckPassed() }
+ *         failure  { githubCheckFailed() }
+ *         aborted  { githubCheckCancelled() }
+ *         notBuilt { githubCheckCancelled() }
  *     }
  * }
  */
