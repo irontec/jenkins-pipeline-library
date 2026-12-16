@@ -1,6 +1,5 @@
 #!/usr/bin/env groovy
 
-import groovy.transform.Field
 import org.pipeline.Checks
 
 /**
@@ -38,11 +37,9 @@ import org.pipeline.Checks
  * }
  */
 
-@Field Map startedAt = [:]
-@Field Map stepsByStage = [:]
-
 def start() {
-    startedAt[env.STAGE_NAME] = System.currentTimeMillis()
+    env.setProperty(Checks.envKey("STARTED", env.STAGE_NAME), System.currentTimeMillis().toString())
+    env.setProperty(Checks.envKey("STEPS", env.STAGE_NAME), "")
     publishChecks name: Checks.checkName(env), status: 'IN_PROGRESS', title: 'Running',
         summary: "Running in ${Checks.buildLinks(env.BUILD_NUMBER, env.BUILD_URL)}"
 }
@@ -67,11 +64,8 @@ def cancelled() {
 
 /** Called by checkedSh() after each command. */
 def record(String command, int status, long millis) {
-    String stage = env.STAGE_NAME
-    if (!stepsByStage.containsKey(stage)) {
-        stepsByStage[stage] = []
-    }
-    stepsByStage[stage] << [command: command, status: status, millis: millis]
+    String key = Checks.envKey("STEPS", env.STAGE_NAME)
+    env.setProperty(key, Checks.appendStep(env.getProperty(key) as String, command, status, millis))
 }
 
 /** Where checkedSh() copies the current stage's output. */
@@ -80,11 +74,12 @@ String logFile() {
 }
 
 private List steps() {
-    return stepsByStage[env.STAGE_NAME] ?: []
+    return Checks.decodeSteps((env.getProperty(Checks.envKey("STEPS", env.STAGE_NAME)) as String))
 }
 
 private String summary(String outcome) {
-    Long started = startedAt[env.STAGE_NAME] as Long
+    String startedValue = (env.getProperty(Checks.envKey("STARTED", env.STAGE_NAME)) as String)
+    Long started = startedValue ? startedValue as Long : null
     Long elapsed = started != null ? System.currentTimeMillis() - started : null
     return Checks.summary(outcome, elapsed, steps(), env.BUILD_NUMBER, env.BUILD_URL)
 }

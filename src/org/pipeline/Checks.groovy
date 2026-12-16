@@ -22,6 +22,36 @@ class Checks implements Serializable {
         return (stageName ?: 'stage').replaceAll(/[^A-Za-z0-9_.-]/, '_') + '.log'
     }
 
+    /**
+     * The env key githubCheck keeps one piece of a stage's state under:
+     * GITHUB_CHECK_<WHAT>_<STAGE>, the stage name upper-cased with anything
+     * outside [A-Z0-9_] replaced by an underscore.
+     */
+    static String envKey(String what, String stageName) {
+        String stage = (stageName ?: 'stage').toUpperCase().replaceAll(/[^A-Z0-9_]/, '_')
+        return "GITHUB_CHECK_${what}_${stage}".toString()
+    }
+
+    /**
+     * Appends one command to the encoded steps of a stage: a line per
+     * command, holding its status, its duration and the command, separated
+     * by tabs. Tabs and line breaks in the command become spaces.
+     */
+    static String appendStep(String encoded, String command, int status, long millis) {
+        String line = "${status}\t${millis}\t${command.replaceAll(/[\t\r\n]+/, ' ')}".toString()
+        return encoded ? "${encoded}\n${line}".toString() : line
+    }
+
+    static List<Map> decodeSteps(String encoded) {
+        if (!encoded) {
+            return []
+        }
+        return encoded.split('\n').collect { String line ->
+            String[] fields = line.split('\t', 3)
+            [status: fields[0] as int, millis: fields[1] as long, command: fields[2]]
+        }
+    }
+
     static String formatDuration(long millis) {
         long seconds = Math.round(millis / 1000.0d)
         if (seconds < 60) {

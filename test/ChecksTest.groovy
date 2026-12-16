@@ -33,6 +33,19 @@ check('plain stage name', Checks.logFileName('backend-tests'), 'backend-tests.lo
 check('stage name a shell or path could misread',
     Checks.logFileName("it's a/b stage"), 'it_s_a_b_stage.log')
 
+// --- envKey, appendStep, decodeSteps -----------------------------------------
+
+check('env key of a stage', Checks.envKey('STEPS', 'backend-tests'), 'GITHUB_CHECK_STEPS_BACKEND_TESTS')
+check('no steps decode to an empty list', Checks.decodeSteps(''), [])
+check('no steps decode from null', Checks.decodeSteps(null), [])
+
+String encoded = Checks.appendStep(null, 'make build', 0, 3_000L)
+encoded = Checks.appendStep(encoded, "make test\t--verbose\nlater", 2, 21_000L)
+check('steps round-trip', Checks.decodeSteps(encoded), [
+    [status: 0, millis: 3_000L, command: 'make build'],
+    [status: 2, millis: 21_000L, command: 'make test --verbose later'],
+])
+
 // --- formatDuration --------------------------------------------------------
 
 check('under a second rounds', Checks.formatDuration(400L), '0 s')
